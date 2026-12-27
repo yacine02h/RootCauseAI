@@ -1,0 +1,103 @@
+[
+  {
+    "id": "INC-1042",
+    "summary": "payments-api could not reach the payment gateway after a client refactor",
+    "service": "payments-api",
+    "exception_type": "ConnectionError",
+    "file": "app/clients/gateway.py",
+    "category": "connection",
+    "severity": "high",
+    "root_cause": "The gateway client was rewritten to construct its own httpx session per call during the v2.4 refactor. Combined with a DNS entry that had just been rotated, every request dialled the retired IP and failed with ECONNREFUSED instead of reusing the pooled connection.",
+    "resolution": "Re-introduced a shared connection pool with keep-alive, added a retry with exponential backoff and a circuit breaker, and pinned the gateway host to the load-balancer DNS name (PR #2211).",
+    "resolved_in": "PR #2211",
+    "gateway": true,
+    "occurred_at": "2026-11-02T09:12:00Z",
+    "source": "seed",
+    "signature": {
+      "exception_type": "ConnectionError",
+      "file": "/srv/app/clients/gateway.py",
+      "function": "post",
+      "message": "Connection refused: gateway.internal:443"
+    }
+  },
+  {
+    "id": "INC-1088",
+    "summary": "orders-api requests timing out while waiting for a database connection",
+    "service": "orders-api",
+    "exception_type": "SQLTransientConnectionException",
+    "file": "HikariPool.java",
+    "category": "database",
+    "severity": "high",
+    "root_cause": "A new bulk-import endpoint opened a connection per order inside a loop and never released it on the error path, exhausting the HikariCP pool (10 connections). Every other request then waited 30s for a connection before failing.",
+    "resolution": "Wrapped the import loop in a single transaction, switched to try-with-resources, raised the pool to 25 with a 5s leak-detection threshold, and added a Grafana alert on active-connection saturation.",
+    "resolved_in": "PR #2304",
+    "occurred_at": "2026-11-21T16:40:00Z",
+    "source": "seed",
+    "signature": {
+      "exception_type": "SQLTransientConnectionException",
+      "file": "HikariPool.java",
+      "function": "createTimeoutException",
+      "message": "HikariPool-1 - Connection is not available, request timed out after 30000ms"
+    }
+  },
+  {
+    "id": "INC-1103",
+    "summary": "Frontend checkout crash: cart breakdown rendered before the pricing response arrived",
+    "service": "web-storefront",
+    "exception_type": "TypeError",
+    "file": "src/billing/breakdown.ts",
+    "category": "null_reference",
+    "severity": "medium",
+    "root_cause": "computeBreakdown assumed line items always carry a price object. A promo-code rollout started emitting items with price: null, so reading price.amount threw inside the render pass and blanked the checkout page.",
+    "resolution": "Made breakdown defensive (optional chaining + explicit 'price pending' row), added a zod schema on the pricing response so malformed payloads fail at the boundary, and covered the null case with a unit test.",
+    "resolved_in": "PR #2340",
+    "occurred_at": "2026-12-01T11:05:00Z",
+    "source": "seed",
+    "signature": {
+      "exception_type": "TypeError",
+      "file": "/app/src/billing/breakdown.ts",
+      "function": "computeBreakdown",
+      "message": "Cannot read properties of undefined (reading 'amount')"
+    }
+  },
+  {
+    "id": "INC-1117",
+    "summary": "Session flush panic in the checkout worker after a nil guard was removed",
+    "service": "checkout-worker",
+    "exception_type": "panic",
+    "file": "internal/session/session.go",
+    "category": "null_reference",
+    "severity": "critical",
+    "root_cause": "A refactor removed the nil check on the lazily-initialised session before Flush, so workers handling a partially hydrated cart panicked and the process restarted in a loop.",
+    "resolution": "Restored the nil guard, made session initialisation eager in NewSession, and added a recover() wrapper with a metric so a panic degrades the request instead of the pod.",
+    "resolved_in": "PR #2377",
+    "occurred_at": "2026-12-09T08:22:00Z",
+    "source": "seed",
+    "signature": {
+      "exception_type": "panic",
+      "file": "/home/ci/app/internal/session/session.go",
+      "function": "",
+      "message": "runtime error: invalid memory address or nil pointer dereference"
+    }
+  },
+  {
+    "id": "INC-1129",
+    "summary": "Upstream inventory service timeouts caused 504s on the product page",
+    "service": "catalog-api",
+    "exception_type": "ReadTimeout",
+    "file": "app/clients/inventory.py",
+    "category": "dependency_timeout",
+    "severity": "high",
+    "root_cause": "The inventory service introduced a synchronous cache warm-up on the first request after each deploy. Catalog-api kept a 2s read timeout from the old SLA, so every cold-start burst timed out and surfaced as a 504.",
+    "resolution": "Raised the read timeout to 5s, added a stale-while-revalidate cache for inventory lookups and pre-warmed the upstream cache in the deploy pipeline.",
+    "resolved_in": "PR #2391",
+    "occurred_at": "2026-12-15T22:47:00Z",
+    "source": "seed",
+    "signature": {
+      "exception_type": "ReadTimeout",
+      "file": "app/clients/inventory.py",
+      "function": "fetch_stock",
+      "message": "HTTPSConnectionPool(host='inventory.internal', port=443): Read timed out. (read timeout=2)"
+    }
+  }
+]

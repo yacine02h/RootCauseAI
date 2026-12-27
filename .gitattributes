@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+
+# Keep generated artefacts out of language stats / diffs
+frontend/package-lock.json linguist-generated=true
+backend/data/seed_incidents.json linguist-data=false

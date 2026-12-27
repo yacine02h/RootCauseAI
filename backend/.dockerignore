@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Generated at runtime, not baked into the image
+reports/
+data/incident_memory.json
+data/chroma/
+
+tests/

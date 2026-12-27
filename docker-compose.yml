@@ -1,0 +1,57 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# TriageGraph — backend + frontend (+ optional ChromaDB)
+#
+#   docker compose up --build                 # http://localhost:8080
+#   docker compose --profile memory up        # also start ChromaDB
+#
+# Copy backend/.env.example to backend/.env first and fill in what you have.
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  backend:
+    build: ./backend
+    container_name: triagegraph-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      # Inside the compose network these take precedence over .env values.
+      TRIAGE_DATA_DIR: /app/data
+      TRIAGE_REPORTS_DIR: /app/reports
+      CHROMA_HOST: ${CHROMA_HOST:-}
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173
+    volumes:
+      - triage-data:/app/data
+      - triage-reports:/app/reports
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: triagegraph-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional vector store. Start with: docker compose --profile memory up --build
+  # Then set MEMORY_BACKEND=chroma and CHROMA_HOST=chroma in backend/.env, and
+  # build the backend with the optional requirements (see README).
+  chroma:
+    image: chromadb/chroma:latest
+    container_name: triagegraph-chroma
+    profiles: ["memory"]
+    environment:
+      IS_PERSISTENT: "TRUE"
+      ANONYMIZED_TELEMETRY: "FALSE"
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma-data:/chroma/chroma
+    restart: unless-stopped
+
+volumes:
+  triage-data:
+  triage-reports:
+  chroma-data:

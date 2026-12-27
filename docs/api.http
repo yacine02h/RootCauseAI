@@ -1,0 +1,79 @@
+# TriageGraph — manual API walkthrough
+# Works with the VS Code "REST Client" extension and with the JetBrains HTTP client.
+# Start the backend first:  cd backend && uvicorn app.main:app --reload --port 8000
+
+@base = http://127.0.0.1:8000/api
+
+### Capability probe — LLM / GitHub write / memory backend
+GET {{base}}/health
+
+### Start a triage (Python traceback that matches seeded incident INC-1042)
+# @name startPython
+POST {{base}}/triage
+Content-Type: application/json
+
+{
+  "log_text": "2026-12-26 03:14:22,881 ERROR [payments-api] Unhandled exception in request handler\nTraceback (most recent call last):\n  File \"/srv/app/api/webhooks.py\", line 88, in handle\n    payload = charge_service.sync(order_id)\n  File \"/srv/app/services/charge.py\", line 141, in sync\n    return self.client.post(url, json=body).json()\n  File \"/srv/app/clients/gateway.py\", line 63, in post\n    raise ConnectionError(f\"Connection refused: {host}:443\")\nConnectionError: Connection refused: gateway.internal:443",
+  "repo": "acme/payments-api",
+  "service": "payments-api"
+}
+
+### Start a triage (Node/TypeScript stack, no repo -> GitHub step degrades gracefully)
+POST {{base}}/triage
+Content-Type: application/json
+
+{
+  "log_text": "TypeError: Cannot read properties of undefined (reading 'amount')\n    at computeBreakdown (/app/src/billing/breakdown.ts:42:18)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)",
+  "service": "web-storefront"
+}
+
+### Start a triage (JVM stack with a Caused by chain)
+POST {{base}}/triage
+Content-Type: application/json
+
+{
+  "log_text": "java.lang.IllegalStateException: Failed to process order\n\tat com.acme.orders.OrderService.process(OrderService.java:212)\nCaused by: java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms\n\tat com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)",
+  "service": "orders-api"
+}
+
+### Stream the live trace
+# SSE does not render in REST Client; use a terminal:
+#   curl -N http://127.0.0.1:8000/api/triage/{{startPython.response.body.incident_id}}/stream
+GET {{base}}/triage/{{startPython.response.body.incident_id}}/stream
+
+### Snapshot (status + pending approval + full state + trace)
+GET {{base}}/triage/{{startPython.response.body.incident_id}}
+
+### Request changes — the graph re-plans and pauses again (revision 1)
+POST {{base}}/triage/{{startPython.response.body.incident_id}}/approve
+Content-Type: application/json
+
+{
+  "decision": "edit",
+  "feedback": "verify the DNS rotation first, then add a rollback drill before the retry step"
+}
+
+### Approve — runs the action node (GitHub issue when GITHUB_TOKEN is set, report always)
+POST {{base}}/triage/{{startPython.response.body.incident_id}}/approve
+Content-Type: application/json
+
+{
+  "decision": "approve"
+}
+
+### A second approval returns 409 (the graph is no longer paused)
+POST {{base}}/triage/{{startPython.response.body.incident_id}}/approve
+Content-Type: application/json
+
+{
+  "decision": "approve"
+}
+
+### Rendered markdown RCA report (available after approval)
+GET {{base}}/triage/{{startPython.response.body.incident_id}}/report
+
+### Investigations handled by this process
+GET {{base}}/incidents
+
+### Incident memory contents
+GET {{base}}/memory?limit=20

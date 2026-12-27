@@ -1,0 +1,5 @@
+# Optional: only needed when MEMORY_BACKEND=chroma.
+#   pip install -r requirements.txt -r requirements-optional.txt
+# Then either point CHROMA_HOST at a running Chroma server (docker compose --profile memory up)
+# or leave CHROMA_HOST empty to use a local persistent Chroma index in ./data/chroma.
+chromadb>=0.5,<2.0
